@@ -148,7 +148,7 @@ function guessCategory(name: string): Category {
 }
 
 
-export type ShoppingItem={category:Category;name:string;quantity:string};
+export type ShoppingItem={category:Category;name:string;quantity:[...[...v.quantities].sort(([a],[b])=>a.localeCompare(b)).map(([unit,amount])=>displayQuantity({unit,amount:Math.ceil(Number(amount.toFixed(9)))})),;
 export type IngredientBatch={ingredients:IngredientLine[];factor:number};
 export function aggregateIngredients(batches:IngredientBatch[]):ShoppingItem[] {
   const map=new Map<string,{category:Category;name:string;quantities:Map<string,number>;manual:Map<string,number>}>();
