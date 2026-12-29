@@ -1,7 +1,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { calculateNutrition, type NutritionInput } from "@/lib/nutrition";
+import { checkedNutrition } from "@/lib/nutrition";
 
 function AppIcon({ name }: { name: string }) {
   const paths: Record<string, React.ReactNode> = {
@@ -93,7 +93,7 @@ export default async function DashboardPage() {
   );
 
   const nutrition = profileComplete
-    ? calculateNutrition(profile as unknown as NutritionInput)
+    ? checkedNutrition(profile)
     : null;
 
   const shortcuts = [
@@ -177,7 +177,7 @@ export default async function DashboardPage() {
 
         {/* PERFIL INCOMPLETO */}
 
-        {!profileComplete && (
+        {!nutrition && (
           <a
             href="/perfil"
             className="mb-4 flex items-center gap-3 rounded-2xl border border-amber-200 bg-[#FFF6DC] p-3 text-[#805B12]"
@@ -186,11 +186,11 @@ export default async function DashboardPage() {
 
             <div className="flex-1">
               <p className="text-sm font-bold">
-                Completá tu perfil
+                Revisá tu perfil
               </p>
 
               <p className="mt-1 text-xs">
-                Personalizá tu objetivo nutricional.
+                La estimación requiere datos válidos de una persona adulta.
               </p>
             </div>
 
@@ -277,7 +277,7 @@ export default async function DashboardPage() {
               </div>
             ) : (
               <p className="text-center text-xs text-slate-500">
-                Completá tu perfil para conocer tus objetivos.
+                Revisá tu perfil para conocer tus objetivos.
               </p>
             )}
 

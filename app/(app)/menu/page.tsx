@@ -1,140 +1,41 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { calculateNutrition, type NutritionInput } from "@/lib/nutrition";
-import {
-  generateWeeklyMenu,
-  currentWeekStart,
-  MEAL_TYPES,
-  type RecipeForMenu,
-} from "@/lib/menu";
+import { currentWeekStart } from "@/lib/menu";
+import { activeMenu, compatibleRows, menuContext, menuRows, savePlan } from "@/lib/menu-server";
 import MenuView from "./MenuView";
 
+function ErrorView({message}:{message:string}) {
+  return <main className="bg-[#F8FBFC] px-5 pt-6 pb-24">
+    <h1 className="text-2xl font-bold text-[#173E53]">Mi Menú</h1>
+    <p className="mt-4 rounded-2xl border border-amber-200 bg-[#FFF6DC] p-4 text-sm text-[#805B12]">{message}</p>
+    <a href="/perfil" className="mt-4 inline-block text-sm font-bold text-[#216B43]">Revisar mi perfil →</a>
+  </main>;
+}
 export default async function MenuPage() {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select(
-      "age, sex, height_cm, weight_kg, activity_level, goal, diet_restrictions, cuisine_pref"
-    )
-    .eq("id", user.id)
-    .single();
-
-  const profileComplete = Boolean(
-    profile?.age &&
-      profile?.sex &&
-      profile?.height_cm &&
-      profile?.weight_kg &&
-      profile?.activity_level &&
-      profile?.goal
-  );
-
-  if (!profileComplete) {
-    return (
-      <main className="bg-white px-6 pt-8 pb-10">
-        <h1 className="font-display font-semibold text-2xl text-ink mb-3">
-          Mi Menú
-        </h1>
-        <a
-          href="/perfil"
-          className="block rounded-2xl border border-orange bg-orange/10 px-4 py-3 text-sm font-semibold text-ink"
-        >
-          Completá tu perfil para que podamos armar tu menú semanal →
-        </a>
-      </main>
-    );
+  const supabase=createClient();
+  const {data:{user}}=await supabase.auth.getUser();
+  if(!user) redirect("/login");
+  const ctx=await menuContext(supabase,user.id);
+  if("error" in ctx) return <ErrorView message={ctx.error??"No pudimos preparar tu menú."}/>;
+  const {data:weekly,error}=await activeMenu(supabase,user.id);
+  if(error) return <ErrorView message="No pudimos cargar tu menú. No se modificaron los datos." />;
+  let menuId=weekly?.id as string|undefined;
+  let version=Number(weekly?.planner_version??1);
+  let warning:string|null=null;
+  if(!menuId) {
+    const saved=await savePlan(supabase,ctx,false);
+    if(saved.error) warning=saved.error;
+    else { menuId=saved.id; version=2; }
   }
-
-  const nutrition = calculateNutrition(profile as unknown as NutritionInput);
-  const weekStart = currentWeekStart();
-  const restrictions = profile?.diet_restrictions ?? [];
-  const cuisinePref = (profile?.cuisine_pref as any) ?? "ambas";
-
-  let { data: weeklyMenu } = await supabase
-    .from("weekly_menus")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("week_start", weekStart)
-    .maybeSingle();
-
-  const { data: recipes } = await supabase
-    .from("recipes")
-    .select(
-      "id, name, origin, calories, protein_g, carbs_g, fat_g, prep_minutes, gluten_free, vegetarian, vegan, lactose_free, meal_types"
-    );
-
-  const recipeList = (recipes ?? []) as RecipeForMenu[];
-
-  if (!weeklyMenu) {
-    const { data: created, error: createError } = await supabase
-      .from("weekly_menus")
-      .insert({ user_id: user.id, week_start: weekStart })
-      .select("id")
-      .single();
-
-    if (createError || !created) {
-      return (
-        <main className="bg-white px-6 pt-8 pb-10">
-          <h1 className="font-display font-semibold text-2xl text-ink mb-3">
-            Mi Menú
-          </h1>
-          <p className="text-sm text-red-600">
-            No pudimos generar tu menú. Probá de nuevo en unos minutos.
-          </p>
-        </main>
-      );
-    }
-
-    weeklyMenu = created;
-
-    const plan = generateWeeklyMenu(
-      recipeList,
-      nutrition.calories,
-      restrictions,
-      cuisinePref
-    );
-
-    const rows = plan.flatMap((day, dayIndex) =>
-      MEAL_TYPES.filter((mt) => day[mt]).map((mealType) => ({
-        weekly_menu_id: weeklyMenu!.id,
-        day_of_week: dayIndex,
-        meal_type: mealType,
-        recipe_id: day[mealType]!,
-      }))
-    );
-
-    if (rows.length > 0) {
-      await supabase.from("menu_items").insert(rows);
-    }
-  }
-
-  const { data: items } = await supabase
-    .from("menu_items")
-    .select("id, day_of_week, meal_type, recipe_id")
-    .eq("weekly_menu_id", weeklyMenu.id);
-
-  const recipesById = new Map(recipeList.map((r) => [r.id, r]));
-
-  const days = Array.from({ length: 7 }, (_, dayIndex) => ({
+  const read=menuId?await menuRows(supabase,menuId):{rows:[],error:null};
+  if(read.error) return <ErrorView message="No pudimos cargar las comidas. Intentá nuevamente." />;
+  const compatible=compatibleRows(read.rows,ctx.byId,ctx.prefs);
+  if(!compatible) warning="El menú guardado ya no coincide con tu perfil o la biblioteca actual. Regeneralo para ver opciones compatibles. No se borró tu menú anterior.";
+  const days=Array.from({length:7},(_,dayIndex)=>({
     dayIndex,
-    meals: (items ?? [])
-      .filter((it) => it.day_of_week === dayIndex)
-      .map((it) => ({
-        menuItemId: it.id as string,
-        mealType: it.meal_type as (typeof MEAL_TYPES)[number],
-        recipe: recipesById.get(it.recipe_id) ?? null,
-      })),
+    meals:(compatible?read.rows:[]).filter(r=>r.day_of_week===dayIndex)
+      .sort((a,b)=>a.meal_order-b.meal_order)
+      .map(r=>({menuItemId:r.id,mealType:r.meal_type,mealOrder:r.meal_order,portion:Number(r.portion_multiplier),recipe:ctx.byId.get(r.recipe_id)??null}))
   }));
-
-  return (
-    <MenuView
-      days={days}
-      dailyCalories={nutrition.calories}
-      weekStart={weekStart}
-    />
-  );
+  return <MenuView days={days} target={ctx.nutrition} weekStart={currentWeekStart()} version={version} warning={warning}/>;
 }

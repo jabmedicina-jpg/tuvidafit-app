@@ -113,7 +113,7 @@ export default async function RecetasPage({
                 <div className="flex flex-wrap gap-1.5">
                   {r.gluten_free && (
                     <span className="text-[11px] bg-white text-teal font-semibold px-2 py-0.5 rounded-full">
-                      Sin gluten
+                      Sin gluten declarado (sin validar)
                     </span>
                   )}
                   {r.vegan && (

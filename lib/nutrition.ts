@@ -79,3 +79,22 @@ export function calculateNutrition(input: NutritionInput): NutritionResult {
     fat_pct: Math.round(split.fat * 100),
   };
 }
+
+// Validación defensiva para el prototipo adulto. Estos límites de entrada y
+// el bloqueo de estimaciones extremas no constituyen validación clínica.
+export function checkedNutrition(input: unknown): NutritionResult | null {
+  if (!input || typeof input !== "object") return null;
+  const p = input as NutritionInput;
+  const age=Number(p.age), height=Number(p.height_cm), weight=Number(p.weight_kg);
+  if (!Number.isInteger(age)||age<18||age>100||!Number.isFinite(height)||height<100||height>250||
+      !Number.isFinite(weight)||weight<30||weight>350||
+      !["masculino","femenino","otro"].includes(p.sex)||
+      !Object.prototype.hasOwnProperty.call(ACTIVITY_MULTIPLIER,p.activity_level)||
+      !Object.prototype.hasOwnProperty.call(MACRO_SPLIT,p.goal)) return null;
+  const validated={...p,age,height_cm:height,weight_kg:weight};
+  const bmi=weight/((height/100)**2);
+  if (p.goal==="bajar_grasa" && bmi<20) return null;
+  const result=calculateNutrition(validated);
+  if (!Number.isFinite(result.calories)||result.calories<Math.round(mifflinStJeor(validated))) return null;
+  return result;
+}

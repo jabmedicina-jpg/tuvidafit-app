@@ -227,7 +227,7 @@ export default function PerfilForm({
             Edad
             <input
               type="number"
-              min={12}
+              min={18}
               max={100}
               value={age}
               onChange={(e) => setAge(e.target.value)}
@@ -338,9 +338,7 @@ export default function PerfilForm({
 
           {isCeliac && (
             <p className="text-xs text-teal bg-teal/10 rounded-xl px-4 py-3">
-              Vamos a priorizar recetas aptas para celíacos, marcadas por
-              separado de las convencionales, y a avisarte cuando haya
-              riesgo de contaminación cruzada.
+              Por ahora el menú automático se pausa hasta validar ingredientes certificados y el riesgo de contaminación cruzada. No uses las etiquetas de recetas como garantía de aptitud.
             </p>
           )}
         </fieldset>

@@ -1,5 +1,7 @@
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { scaleIngredientQuantity, formatAmount } from "@/lib/ingredient-quantities";
+import { menuContext, activeMenu, menuRows, compatibleRows } from "@/lib/menu-server";
 
 const ORIGIN_LABEL: Record<string, string> = {
   argentina: "Argentina",
@@ -12,9 +14,10 @@ const ORIGIN_LABEL: Record<string, string> = {
 type Ingredient = { item: string; cantidad?: string };
 
 export default async function RecetaDetallePage({
-  params,
+  params, searchParams,
 }: {
   params: { id: string };
+  searchParams: { menuItem?: string };
 }) {
   const supabase = createClient();
   const {
@@ -25,23 +28,38 @@ export default async function RecetaDetallePage({
   const { data: recipe } = await supabase
     .from("recipes")
     .select(
-      "id, name, origin, calories, protein_g, carbs_g, fat_g, prep_minutes, servings, tags, gluten_free, vegetarian, vegan, lactose_free, ingredients, steps"
+      "id, name, origin, calories, protein_g, carbs_g, fat_g, prep_minutes, servings, tags, gluten_free, vegetarian, vegan, lactose_free, ingredients, steps, image_url"
     )
     .eq("id", params.id)
     .single();
 
   if (!recipe) notFound();
 
+  let portion: number|null = null;
+  let menuWarning = false;
+  if (searchParams.menuItem) {
+    const ctx = await menuContext(supabase,user.id);
+    const {data:weekly} = await activeMenu(supabase,user.id);
+    if (!("error" in ctx) && weekly) {
+      const read=await menuRows(supabase,weekly.id);
+      const m=read.rows.find(row=>row.id===searchParams.menuItem&&row.recipe_id===recipe.id);
+      if(!read.error&&m&&compatibleRows(read.rows,ctx.byId,ctx.prefs)) portion=Number(m.portion_multiplier);
+    }
+    menuWarning=portion===null;
+  }
+  const multiplier=portion??1;
+  const servings=Number(recipe.servings);
+  const factor=portion!==null&&Number.isInteger(servings)&&servings>0?portion/servings:1;
   const ingredients = (recipe.ingredients ?? []) as Ingredient[];
   const steps = (recipe.steps ?? []) as string[];
 
   return (
     <main className="bg-white px-6 pt-6 pb-10">
       <a
-        href="/recetas"
+        href={searchParams.menuItem?"/menu":"/recetas"}
         className="inline-flex items-center gap-1 text-sm text-muted mb-4"
       >
-        ← Recetas
+        {searchParams.menuItem?"← Mi Menú":"← Recetas"}
       </a>
 
       <div className="flex items-start justify-between gap-3 mb-1">
@@ -53,12 +71,17 @@ export default async function RecetaDetallePage({
         </span>
       </div>
 
+      {recipe.image_url && (/^https:\/\//i.test(recipe.image_url)||/^\/(?!\/)/.test(recipe.image_url)) && (
+        <img src={recipe.image_url} alt={recipe.name} className="mb-4 max-h-56 w-full rounded-2xl object-cover" />
+      )}
+      {menuWarning && <p className="mb-3 rounded-xl bg-[#FFF6DC] p-3 text-xs text-[#805B12]">No se pudo comprobar la porción actual. Se muestra la receta original, no una comida personalizada.</p>}
+      <p className="mb-2 text-xs text-muted">{portion!==null?`Porción de tu menú: ${formatAmount(portion)}. Ingredientes ajustados a esa porción.`:"Nutrientes estimados por porción individual; ingredientes para el rendimiento indicado."} Convención de la biblioteca pendiente de validación.</p>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted mb-3">
-        <span>{recipe.calories} kcal</span>
+        <span>{Math.round(recipe.calories*multiplier)} kcal</span>
         {recipe.prep_minutes && <span>{recipe.prep_minutes} min</span>}
         {recipe.servings && (
           <span>
-            {recipe.servings} {recipe.servings === 1 ? "porción" : "porciones"}
+            {portion===null?`${recipe.servings} ${recipe.servings===1?"porción":"porciones"} (receta base)`:`${formatAmount(portion)} porciones del menú`}
           </span>
         )}
       </div>
@@ -67,7 +90,7 @@ export default async function RecetaDetallePage({
         <div className="flex flex-wrap gap-1.5 mb-6">
           {recipe.gluten_free && (
             <span className="text-[11px] bg-teal/10 text-teal font-semibold px-2 py-0.5 rounded-full">
-              Sin gluten
+              Sin gluten declarado (sin validar)
             </span>
           )}
           {recipe.vegan && (
@@ -90,15 +113,15 @@ export default async function RecetaDetallePage({
 
       <div className="grid grid-cols-3 gap-2 mb-7">
         <div className="border border-line rounded-xl px-2 py-2.5 text-center">
-          <div className="text-sm font-bold text-ink">{recipe.protein_g} g</div>
+          <div className="text-sm font-bold text-ink">{formatAmount(Number(recipe.protein_g)*multiplier)} g</div>
           <div className="text-[11px] text-muted">Proteínas</div>
         </div>
         <div className="border border-line rounded-xl px-2 py-2.5 text-center">
-          <div className="text-sm font-bold text-ink">{recipe.carbs_g} g</div>
+          <div className="text-sm font-bold text-ink">{formatAmount(Number(recipe.carbs_g)*multiplier)} g</div>
           <div className="text-[11px] text-muted">Carbohidratos</div>
         </div>
         <div className="border border-line rounded-xl px-2 py-2.5 text-center">
-          <div className="text-sm font-bold text-ink">{recipe.fat_g} g</div>
+          <div className="text-sm font-bold text-ink">{formatAmount(Number(recipe.fat_g)*multiplier)} g</div>
           <div className="text-[11px] text-muted">Grasas</div>
         </div>
       </div>
@@ -114,9 +137,9 @@ export default async function RecetaDetallePage({
               className="flex items-baseline justify-between text-sm border-b border-line pb-1.5"
             >
               <span className="text-ink">{ing.item}</span>
-              {ing.cantidad && (
+              {(ing.cantidad || portion!==null) && (
                 <span className="text-muted shrink-0 ml-3">
-                  {ing.cantidad}
+                  {portion!==null?scaleIngredientQuantity(ing.cantidad,factor):ing.cantidad}
                 </span>
               )}
             </li>
@@ -128,6 +151,7 @@ export default async function RecetaDetallePage({
         <h2 className="font-display font-semibold text-lg text-ink mb-3">
           Preparación
         </h2>
+        {portion!==null && <p className="mb-3 text-xs text-muted">Los pasos y tiempos corresponden a la receta original; adaptá utensilios y tiempos según la cantidad.</p>}
         <ol className="flex flex-col gap-3">
           {steps.map((step, i) => (
             <li key={i} className="flex gap-3 text-sm text-ink">
