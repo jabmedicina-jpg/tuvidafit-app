@@ -1,4 +1,11 @@
-import { parseQuantity, displayQuantity, formatAmount, type IngredientLine } from "./ingredient-quantities";
+
+import {
+  parseQuantity,
+  displayQuantity,
+  formatAmount,
+  type IngredientLine,
+} from "./ingredient-quantities";
+
 export type { IngredientLine } from "./ingredient-quantities";
 
 export const CATEGORY_ORDER = [
@@ -21,15 +28,20 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   condimentos: "Condimentos",
 };
 
-// Unifica variantes de un mismo ingrediente bajo un solo nombre de compra.
+// Variantes de nombres de ingredientes.
+
 const ALIAS: Record<string, string> = {
   "queso parmesano": "parmesano",
   huevos: "huevo",
 };
 
+// Clasificación de ingredientes.
+
 const CATEGORY_MAP: Record<string, Category> = {
   "claras de huevo": "carnes_y_proteinas",
   "pechuga de pollo": "carnes_y_proteinas",
+  "pechuga de pollo grillada": "carnes_y_proteinas",
+  "pollo desmenuzado": "carnes_y_proteinas",
   "carne picada magra": "carnes_y_proteinas",
   "carne magra": "carnes_y_proteinas",
   "huevo duro": "carnes_y_proteinas",
@@ -81,6 +93,7 @@ const CATEGORY_MAP: Record<string, Category> = {
 
   "leche vegetal": "lacteos",
   queso: "lacteos",
+  "queso rallado": "lacteos",
   "yogur natural descremado": "lacteos",
   "leche de coco": "lacteos",
   "queso fresco": "lacteos",
@@ -124,57 +137,180 @@ const CATEGORY_MAP: Record<string, Category> = {
   laurel: "condimentos",
 };
 
-// Para ingredientes que no estén en el mapa (recetas nuevas a futuro).
+// Clasificación de nuevos ingredientes.
+
 function guessCategory(name: string): Category {
   const n = name.toLowerCase();
-  if (/\b(pollo|carne|pescado|salm[oó]n|camarones?|huevos?|res|cerdo)\b/.test(n))
+
+  if (
+    /\b(pollo|carne|pescado|salm[oó]n|camarones?|huevos?|res|cerdo)\b/.test(n)
+  ) {
     return "carnes_y_proteinas";
-  if (/(leche|queso|yogur|manteca|crema)/.test(n)) return "lacteos";
-  if (/(banana|manzana|frutilla|naranja|lim[oó]n|lima|palta|frutos)/.test(n))
+  }
+
+  if (/(leche|queso|yogur|manteca|crema)/.test(n)) {
+    return "lacteos";
+  }
+
+  if (
+    /(banana|manzana|frutilla|naranja|lim[oó]n|lima|palta|frutos)/.test(n)
+  ) {
     return "frutas";
+  }
+
   if (
-    /\b(sal|pimienta|or[eé]gano|comino|canela|laurel|piment[oó]n|condimentos?|especias?)\b/.test(
-      n
-    )
-  )
+    /\b(sal|pimienta|or[eé]gano|comino|canela|laurel|piment[oó]n|condimentos?|especias?)\b/.test(n)
+  ) {
     return "condimentos";
+  }
+
   if (
-    /(papa|tomate|cebolla|zanahoria|morr[oó]n|espinaca|acelga|zucchini|berenjena|br[oó]coli|apio|pepino|r[uú]cula|ajo|perejil|cilantro)/.test(
-      n
-    )
-  )
+    /(papa|tomate|cebolla|zanahoria|morr[oó]n|espinaca|acelga|zucchini|berenjena|br[oó]coli|apio|pepino|r[uú]cula|ajo|perejil|cilantro)/.test(n)
+  ) {
     return "verduras";
+  }
+
   return "almacen";
 }
 
+export type ShoppingItem = {
+  category: Category;
+  name: string;
+  quantity: string;
+};
 
-export type ShoppingItem={category:Category;name:string;quantity:[...[...v.quantities].sort(([a],[b])=>a.localeCompare(b)).map(([unit,amount])=>displayQuantity({unit,amount:Math.ceil(Number(amount.toFixed(9)))})),;
-export type IngredientBatch={ingredients:IngredientLine[];factor:number};
-export function aggregateIngredients(batches:IngredientBatch[]):ShoppingItem[] {
-  const map=new Map<string,{category:Category;name:string;quantities:Map<string,number>;manual:Map<string,number>}>();
-  for(const batch of batches) {
-    if(!Number.isFinite(batch.factor)||batch.factor<=0) throw new Error("Factor de porción inválido");
-    for(const ing of batch.ingredients) {
-      const raw=ing.item?.trim();
-      if(!raw) throw new Error("Ingrediente inválido");
-      const lower=raw.toLowerCase();
-      const canonical=ALIAS[lower]??lower;
-      const category=CATEGORY_MAP[canonical]??guessCategory(canonical);
-      const key=category+":"+canonical;
-      if(!map.has(key)) map.set(key,{category,name:canonical.charAt(0).toUpperCase()+canonical.slice(1),quantities:new Map(),manual:new Map()});
-      const entry=map.get(key)!;
-      const quantity=ing.cantidad?.trim()??"";
-      const parsed=parseQuantity(quantity);
-      if(parsed) entry.quantities.set(parsed.unit,(entry.quantities.get(parsed.unit)??0)+parsed.amount*batch.factor);
-      else {
-        const label=/^(a gusto|para dippear)$/i.test(quantity)?quantity.toLowerCase():
-          quantity?quantity+" (base; ajuste × "+formatAmount(batch.factor)+")":"Cantidad a revisar";
-        entry.manual.set(label,(entry.manual.get(label)??0)+1);
+export type IngredientBatch = {
+  ingredients: IngredientLine[];
+  factor: number;
+};
+
+type AggregatedIngredient = {
+  category: Category;
+  name: string;
+  quantities: Map<string, number>;
+  manual: Map<string, number>;
+};
+
+// Redondeo hacia arriba exclusivamente para compras.
+
+function roundPurchaseQuantity(amount: number): number {
+  return Math.ceil(Number(amount.toFixed(9)));
+}
+
+// Acumula todos los ingredientes del menú semanal.
+
+export function aggregateIngredients(
+  batches: IngredientBatch[]
+): ShoppingItem[] {
+  const map = new Map<string, AggregatedIngredient>();
+
+  for (const batch of batches) {
+    if (!Number.isFinite(batch.factor) || batch.factor <= 0) {
+      throw new Error("Factor de porción inválido");
+    }
+
+    for (const ing of batch.ingredients) {
+      const raw = ing.item?.trim();
+
+      if (!raw) {
+        throw new Error("Ingrediente inválido");
+      }
+
+      const lower = raw.toLowerCase();
+
+      const canonical = ALIAS[lower] ?? lower;
+
+      const category =
+        CATEGORY_MAP[canonical] ?? guessCategory(canonical);
+
+      const key = category + ":" + canonical;
+
+      if (!map.has(key)) {
+        map.set(key, {
+          category,
+          name:
+            canonical.charAt(0).toUpperCase() +
+            canonical.slice(1),
+          quantities: new Map(),
+          manual: new Map(),
+        });
+      }
+
+      const entry = map.get(key)!;
+
+      const quantity = ing.cantidad?.trim() ?? "";
+
+      const parsed = parseQuantity(quantity);
+
+      if (parsed) {
+        const previous =
+          entry.quantities.get(parsed.unit) ?? 0;
+
+        const adjusted =
+          parsed.amount * batch.factor;
+
+        entry.quantities.set(
+          parsed.unit,
+          previous + adjusted
+        );
+      } else {
+        const label = /^(a gusto|para dippear)$/i.test(quantity)
+          ? quantity.toLowerCase()
+          : quantity
+          ? quantity +
+            " (base; ajuste × " +
+            formatAmount(batch.factor) +
+            ")"
+          : "Cantidad a revisar";
+
+        entry.manual.set(
+          label,
+          (entry.manual.get(label) ?? 0) + 1
+        );
       }
     }
   }
-  return [...map.values()].map(v=>({category:v.category,name:v.name,
-    quantity:[...[...v.quantities].sort(([a],[b])=>a.localeCompare(b)).map(([unit,amount])=>displayQuantity({unit,amount:Math.ceil(Number(amount.toFixed(9)))}),
-      ...[...v.manual].sort(([a],[b])=>a.localeCompare(b)).map(([label,n])=>label+(n>1&&!/^(a gusto|para dippear)$/.test(label)?" × "+n+" usos":""))].join(" + ")
-  })).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name,"es"));
+
+  return Array.from(map.values())
+    .map((entry) => {
+      const numericalQuantities = Array.from(
+        entry.quantities.entries()
+      )
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([unit, amount]) =>
+          displayQuantity({
+            unit,
+            amount: roundPurchaseQuantity(amount),
+          })
+        );
+
+      const manualQuantities = Array.from(
+        entry.manual.entries()
+      )
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([label, count]) => {
+          if (
+            count > 1 &&
+            !/^(a gusto|para dippear)$/.test(label)
+          ) {
+            return label + " × " + count + " usos";
+          }
+
+          return label;
+        });
+
+      return {
+        category: entry.category,
+        name: entry.name,
+        quantity: [
+          ...numericalQuantities,
+          ...manualQuantities,
+        ].join(" + "),
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.category.localeCompare(b.category) ||
+        a.name.localeCompare(b.name, "es")
+    );
 }
