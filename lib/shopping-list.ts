@@ -174,7 +174,7 @@ export function aggregateIngredients(batches:IngredientBatch[]):ShoppingItem[] {
     }
   }
   return [...map.values()].map(v=>({category:v.category,name:v.name,
-    quantity:[...[...v.quantities].sort(([a],[b])=>a.localeCompare(b)).map(([unit,amount])=>displayQuantity({unit,amount})),
+    quantity:[...[...v.quantities].sort(([a],[b])=>a.localeCompare(b)).map(([unit,amount])=>displayQuantity({unit,amount:Math.ceil(Number(amount.toFixed(9)))}),
       ...[...v.manual].sort(([a],[b])=>a.localeCompare(b)).map(([label,n])=>label+(n>1&&!/^(a gusto|para dippear)$/.test(label)?" × "+n+" usos":""))].join(" + ")
   })).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name,"es"));
 }
