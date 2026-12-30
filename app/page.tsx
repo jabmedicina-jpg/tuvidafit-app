@@ -1,15 +1,12 @@
 import Link from "next/link";
+import Image from "next/image";
 
 export default function WelcomePage() {
   return (
     <main className="min-h-screen bg-white flex flex-col">
       <div className="h-56 flex-shrink-0 bg-teal rounded-b-[32px] flex flex-col items-center justify-center gap-3 px-7 relative overflow-hidden">
         <div className="flex items-center gap-2">
-          <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">
-            <ellipse cx="20" cy="24" rx="7" ry="11" fill="#FFFFFF" opacity="0.9" transform="rotate(-18 20 24)" />
-            <ellipse cx="20" cy="24" rx="7" ry="11" fill="#D6FFEA" transform="rotate(18 20 24)" />
-            <ellipse cx="20" cy="16" rx="6" ry="9" fill="#FFC94A" />
-          </svg>
+          <Image src="/icons/tuvidafit-192.png" width={44} height={44} alt="" className="rounded-lg shrink-0" />
           <span className="font-display font-bold text-2xl">
             <span className="text-white">TuVida</span>
             <span className="text-[#D6FFEA]">Fit</span>

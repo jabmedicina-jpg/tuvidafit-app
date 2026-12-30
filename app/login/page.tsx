@@ -3,6 +3,7 @@
 import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { createClient } from "@/lib/supabase/client";
 
 function LoginForm() {
@@ -51,9 +52,9 @@ function LoginForm() {
   return (
     <main className="min-h-screen bg-white flex flex-col">
       <div className="px-7 pt-11 pb-4 flex flex-col items-center gap-2">
-        <Link href="/" className="font-display font-bold text-xl" aria-label="Volver al inicio">
-          <span className="text-ink">TuVida</span>
-          <span className="text-green">Fit</span>
+        <Link href="/" className="flex items-center gap-2 font-display font-bold text-xl" aria-label="Volver al inicio">
+          <Image src="/icons/tuvidafit-192.png" width={40} height={40} alt="" className="rounded-lg shrink-0" />
+          <span><span className="text-ink">TuVida</span><span className="text-green">Fit</span></span>
         </Link>
       </div>
 
