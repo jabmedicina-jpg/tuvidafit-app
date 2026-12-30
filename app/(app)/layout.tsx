@@ -73,7 +73,7 @@ export default async function AppLayout({
         </Link>
       </header>
 
-      <div className="flex-1 pb-20">{children}</div>
+      <div className="tvf-app-content flex-1">{children}</div>
 
       <BottomNav />
     </div>

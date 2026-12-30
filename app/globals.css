@@ -5,3 +5,20 @@
 body {
   @apply bg-white text-ink;
 }
+
+/* Reserve space for system gestures even when a mobile WebView reports zero inset. */
+:root {
+  --tvf-bottom-safe: env(safe-area-inset-bottom, 0px);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  :root {
+    --tvf-bottom-safe: max(28px, env(safe-area-inset-bottom, 0px));
+  }
+}
+.tvf-bottom-nav {
+  padding-top: 6px;
+  padding-bottom: calc(6px + var(--tvf-bottom-safe));
+}
+.tvf-app-content {
+  padding-bottom: calc(80px + var(--tvf-bottom-safe));
+}

@@ -67,7 +67,7 @@ export default function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-line flex items-center justify-around px-2 py-2.5">
+    <nav aria-label="Navegación principal" className="tvf-bottom-nav fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-line grid grid-cols-5 px-2">
       {ITEMS.map((item) => {
         const active =
           pathname === item.href || pathname?.startsWith(item.href + "/");
@@ -75,11 +75,12 @@ export default function BottomNav() {
           <Link
             key={item.href}
             href={item.href}
-            className="flex flex-col items-center gap-1 px-2"
+            aria-current={active ? "page" : undefined}
+            className="flex min-w-0 min-h-14 flex-col items-center justify-center gap-1 px-1 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal"
           >
             <Icon name={item.icon} active={!!active} />
             <span
-              className={`text-[10.5px] ${
+              className={`text-[10.5px] leading-4 whitespace-nowrap ${
                 active ? "text-teal font-semibold" : "text-muted"
               }`}
             >
