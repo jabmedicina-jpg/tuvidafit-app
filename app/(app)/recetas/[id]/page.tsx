@@ -1,5 +1,6 @@
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import RecipeImage from "../../RecipeImage";
 import { scaleIngredientQuantity, formatAmount } from "@/lib/ingredient-quantities";
 import { menuContext, activeMenu, menuRows, compatibleRows } from "@/lib/menu-server";
 
@@ -71,9 +72,10 @@ export default async function RecetaDetallePage({
         </span>
       </div>
 
-      {recipe.image_url && (/^https:\/\//i.test(recipe.image_url)||/^\/(?!\/)/.test(recipe.image_url)) && (
-        <img src={recipe.image_url} alt={recipe.name} className="mb-4 max-h-56 w-full rounded-2xl object-cover" />
-      )}
+      <figure className="mb-4 max-w-xl">
+        <RecipeImage src={recipe.image_url} name={recipe.name} className="aspect-[3/2] w-full rounded-2xl" />
+        <figcaption className="mt-1 text-xs text-muted">Imagen ilustrativa de la preparación.</figcaption>
+      </figure>
       {menuWarning && <p className="mb-3 rounded-xl bg-[#FFF6DC] p-3 text-xs text-[#805B12]">No se pudo comprobar la porción actual. Se muestra la receta original, no una comida personalizada.</p>}
       <p className="mb-2 text-xs text-muted">{portion!==null?`Porción de tu menú: ${formatAmount(portion)}. Ingredientes ajustados a esa porción.`:"Nutrientes estimados por porción individual; ingredientes para el rendimiento indicado."} Convención de la biblioteca pendiente de validación.</p>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted mb-3">

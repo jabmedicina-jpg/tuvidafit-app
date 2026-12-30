@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import RecipeImage from "../RecipeImage";
 import { DAY_LABEL, slotLabel, todayIndex, totalNutrition, scaledNutrition, type MealType, type RecipeForMenu } from "@/lib/menu";
 import type { NutritionResult } from "@/lib/nutrition";
 import { changeRecipe, regenerateMenu } from "./actions";
@@ -18,7 +19,6 @@ const STYLES:Record<MealType,{bg:string;fg:string;icon:string}> = {
 const fmt=(n:number,digits=0)=>Number(n).toLocaleString("es-AR",{maximumFractionDigits:digits});
 function dateFor(start:string,i:number) {const d=new Date(start+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+i);return d;}
 const dateLabel=(d:Date,options:Intl.DateTimeFormatOptions)=>d.toLocaleDateString("es-AR",{...options,timeZone:"UTC"});
-function imageUrl(url:string|null) {return url && (/^https:\/\//i.test(url)||/^\/(?!\/)/.test(url))?url:null;}
 
 export default function MenuView({days,target,weekStart,version,warning}:{
   days:Day[];target:NutritionResult;weekStart:string;version:number;warning:string|null
@@ -101,12 +101,11 @@ export default function MenuView({days,target,weekStart,version,warning}:{
         </>:<p className="mt-3 text-sm text-slate-500">Todavía no hay comidas disponibles para este día.</p>}
         <p className="mt-3 text-[11px] leading-relaxed text-slate-500">Borrador orientativo. Los datos de las recetas y la base de sus porciones aún requieren validación profesional. Son comidas planificadas, no consumidas. No reemplaza una consulta nutricional.</p>
       </section>
-      <h2 className="mb-3 text-base font-bold text-[#173E53]">Tus comidas</h2>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1"><h2 className="text-base font-bold text-[#173E53]">Tus comidas</h2><p className="text-xs text-slate-500">Imágenes ilustrativas</p></div>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {meals.map(meal=>{
           const r=meal.recipe, style=STYLES[meal.mealType];
           const n=r?scaledNutrition(r,meal.portion):null;
-          const img=r?imageUrl(r.image_url):null;
           return <article key={meal.menuItemId} className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
             <div className="flex items-center gap-3 px-4 py-2.5" style={{background:style.bg,color:style.fg}}>
               <span className="text-xl" aria-hidden="true">{style.icon}</span>
@@ -115,7 +114,7 @@ export default function MenuView({days,target,weekStart,version,warning}:{
             </div>
             {r && n ? <div className="p-4">
               <div className="flex gap-3">
-                {img && <img src={img} alt={r.name} loading="lazy" className="h-20 w-20 shrink-0 rounded-xl object-cover"/>}
+                <RecipeImage src={r.image_url} name={r.name} className="h-[84px] w-[112px] shrink-0 rounded-xl sm:h-[92px] sm:w-[138px]" />
                 <div className="min-w-0 flex-1">
                   <h3 className="text-base font-bold leading-snug text-[#173E53]">{r.name}</h3>
                   <p className="mt-2 text-sm font-bold text-[#216B43]">{fmt(n.calories)} kcal {r.prep_minutes!=null&&<span className="ml-2 text-xs font-normal text-slate-500">· {r.prep_minutes} min (receta base)</span>}</p>
